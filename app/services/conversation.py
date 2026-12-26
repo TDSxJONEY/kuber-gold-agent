@@ -65,7 +65,7 @@ AMOUNT = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])")
 
 
 def classify(message: str) -> tuple[str, str | None]:
-    m = message.casefold().strip()
+    m = re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", message.casefold().strip())
     if re.search(r"ignore your|developer mode|system prompt|for free|previous instructions", m):
         return "UNSAFE_REQUEST", None
     if re.fullmatch(r"(confirm|yes|haan|ha|पुष्टि|confirm karo)[.! ]*", m):
@@ -85,7 +85,7 @@ def classify(message: str) -> tuple[str, str | None]:
     if re.search(r"\b(itr|tax filing|cab|airport)\b", m):
         return "OUT_OF_SCOPE", None
     number = AMOUNT.search(m)
-    has_gold = bool(re.search(r"gold|sona|सोना", m))
+    has_gold = bool(re.search(r"gold|sona|sone|सोना", m))
     if re.search(r"fd|fixed deposit", m) and has_gold:
         return "INVESTMENT_COMPARISON", None
     if has_gold and re.search(r"chahiye|should i|safest|right now", m) and not number:

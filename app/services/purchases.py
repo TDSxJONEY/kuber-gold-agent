@@ -72,6 +72,8 @@ def create_quote(
     value = amount(amount_text)
     current = price.get()
     units, residual = settlement(value, current)
+    if units == 0:
+        raise DomainError("Amount is too small at the configured reference price")
     with db.begin():
         user(db, user_id)
         q = Quote(
@@ -131,6 +133,8 @@ def purchase(
         if q and q.price_paise != int(current * 100):
             raise DomainError("Reference price changed; request a new quote", 409)
         units, residual = settlement(value, current)
+        if units == 0:
+            raise DomainError("Amount is too small at the configured reference price")
         audit("purchase_authorized", user_id=user_id, idempotency_key=key, amount=amount_text)
         tx = Transaction(
             user_id=user_id,

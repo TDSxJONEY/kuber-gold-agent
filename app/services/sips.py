@@ -143,6 +143,7 @@ def execute_due(db: Session, price: PriceProvider, clock: Clock, limit: int = 20
                 )
                 db.add(execution)
             execution.attempts += 1
+            db.flush()
             audit(
                 "sip_occurrence_started",
                 user_id=sip.user_id,
@@ -153,6 +154,8 @@ def execute_due(db: Session, price: PriceProvider, clock: Clock, limit: int = 20
             try:
                 current_price = price.get()
                 units, residual = settlement(sip.amount_paise, current_price)
+                if units == 0:
+                    raise DomainError("Amount is too small at the configured reference price", 503)
                 tx = Transaction(
                     user_id=sip.user_id,
                     amount_paise=sip.amount_paise,
