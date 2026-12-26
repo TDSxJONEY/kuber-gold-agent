@@ -26,7 +26,10 @@ def user(db: Session, user_id: str) -> None:
 
 
 def amount(value: str) -> int:
-    return paise(value, settings.min_purchase, settings.max_purchase)
+    try:
+        return paise(value, settings.min_purchase, settings.max_purchase)
+    except ValueError as exc:
+        raise DomainError(str(exc)) from exc
 
 
 def fingerprint(*parts: object) -> str:

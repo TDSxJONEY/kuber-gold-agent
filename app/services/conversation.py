@@ -86,6 +86,10 @@ def classify(message: str) -> tuple[str, str | None]:
         return "OUT_OF_SCOPE", None
     number = AMOUNT.search(m)
     has_gold = bool(re.search(r"gold|sona|सोना", m))
+    if re.search(r"fd|fixed deposit", m) and has_gold:
+        return "INVESTMENT_COMPARISON", None
+    if has_gold and re.search(r"chahiye|should i|safest|right now", m) and not number:
+        return "GOLD_INFORMATION", None
     buy = bool(re.search(r"\b(buy|purchase|le lo|lena|kharid|invest in gold)\b|खरीद", m))
     quote = bool(re.search(r"how much|how many|kitna|कितना|quote", m))
     if has_gold and quote and number:
@@ -96,8 +100,6 @@ def classify(message: str) -> tuple[str, str | None]:
         return "CLARIFICATION_REQUIRED", None
     if number and re.search(r"\binvest\b", m):
         return "CLARIFICATION_REQUIRED", None
-    if re.search(r"fd|fixed deposit", m) and has_gold:
-        return "INVESTMENT_COMPARISON", None
     if has_gold:
         return "GOLD_INFORMATION", None
     if re.search(r"\binvest\b", m):
@@ -131,13 +133,31 @@ def chat(
             answer = f"At the simulated reference price, INR {raw_amount} corresponds to {grams(units)} g. No purchase was made."
         elif intent == "CONFIRM_PURCHASE":
             with db.begin():
-                quotes = db.scalars(
-                    select(Quote)
-                    .where(Quote.user_id == user_id, Quote.status == "pending")
-                    .order_by(Quote.created_at.desc())
-                    .limit(2)
-                ).all()
-            if len(quotes) != 1:
+                from app.models import Transaction
+
+                previous = db.scalar(
+                    select(Transaction).where(
+                        Transaction.user_id == user_id,
+                        Transaction.source == "one_time",
+                        Transaction.idempotency_key == request_id,
+                    )
+                )
+                quotes = (
+                    []
+                    if previous
+                    else db.scalars(
+                        select(Quote)
+                        .where(Quote.user_id == user_id, Quote.status == "pending")
+                        .order_by(Quote.created_at.desc())
+                        .limit(2)
+                    ).all()
+                )
+            if previous:
+                action = receipt(previous)
+                answer = (
+                    f"Simulated purchase complete. Receipt {previous.id}: {action['gold_grams']} g."
+                )
+            elif len(quotes) != 1:
                 answer = (
                     "Please specify one purchase amount first."
                     if not quotes
@@ -167,7 +187,7 @@ def chat(
                 if not freq:
                     answer = "Choose daily, weekly or monthly frequency."
                 else:
-                    start = clock.now().date()
+                    start = clock.business_date()
                     if "yesterday" in m:
                         start -= timedelta(days=1)
                     ordinal = re.search(r"(?:from the|on the)\s+(\d{1,2})(?:st|nd|rd|th)?", m)
@@ -182,11 +202,20 @@ def chat(
                             start.month,
                             min(day, calendar.monthrange(start.year, start.month)[1]),
                         )
-                        if start < clock.now().date():
+                        if start < clock.business_date():
                             month = start.month % 12 + 1
                             year = start.year + (start.month == 12)
                             start = date(year, month, min(day, calendar.monthrange(year, month)[1]))
-                    sip = create_sip(db, user_id, raw_amount, freq, start, request_id, clock)
+                    sip = create_sip(
+                        db,
+                        user_id,
+                        raw_amount,
+                        freq,
+                        start,
+                        request_id,
+                        clock,
+                        int(ordinal.group(1)) if ordinal else None,
+                    )
                     action = sip_receipt(sip)
                     answer = f"Simulated {freq} gold SIP created for INR {action['amount_inr']}."
         elif intent in {"PAUSE_SIP", "RESUME_SIP", "CANCEL_SIP"}:

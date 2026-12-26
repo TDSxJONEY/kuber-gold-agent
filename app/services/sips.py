@@ -45,13 +45,18 @@ def create_sip(
     start_date: date,
     key: str,
     clock: Clock,
+    anchor_day: int | None = None,
 ) -> SIP:
     value = amount(amount_text)
     if frequency not in {"daily", "weekly", "monthly"}:
         raise DomainError("Frequency must be daily, weekly or monthly")
-    if start_date < clock.now().date():
+    if start_date < clock.business_date():
         raise DomainError("Start date cannot be in the past")
-    fp = fingerprint(value, frequency, start_date.isoformat())
+    if anchor_day is None:
+        anchor_day = start_date.day
+    if anchor_day < 1 or anchor_day > 31:
+        raise DomainError("Anchor day must be 1 to 31")
+    fp = fingerprint(value, frequency, start_date.isoformat(), anchor_day)
     with db.begin():
         lock(db)
         old = db.scalar(select(SIP).where(SIP.user_id == user_id, SIP.idempotency_key == key))
@@ -66,7 +71,7 @@ def create_sip(
             amount_paise=value,
             frequency=frequency,
             start_date=start_date.isoformat(),
-            anchor_day=start_date.day,
+            anchor_day=anchor_day,
             next_date=start_date.isoformat(),
             idempotency_key=key,
             fingerprint=fp,
@@ -94,7 +99,7 @@ def change_status(db: Session, sip_id: str, user_id: str, action: str, clock: Cl
             raise DomainError("Invalid SIP state transition", 409)
         sip.status = allowed[action][1]
         if action == "resume":
-            while sip.next_date < clock.now().date().isoformat():
+            while sip.next_date < clock.business_date().isoformat():
                 sip.next_date = next_date(
                     date.fromisoformat(sip.next_date), sip.frequency, sip.anchor_day
                 ).isoformat()
@@ -115,7 +120,7 @@ def execute_due(db: Session, price: PriceProvider, clock: Clock, limit: int = 20
             lock(db)
             sip = db.scalar(
                 select(SIP)
-                .where(SIP.status == "active", SIP.next_date <= clock.now().date().isoformat())
+                .where(SIP.status == "active", SIP.next_date <= clock.business_date().isoformat())
                 .order_by(SIP.next_date, SIP.id)
                 .limit(1)
             )

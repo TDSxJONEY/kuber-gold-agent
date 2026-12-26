@@ -64,6 +64,7 @@ class SIPRequest(Strict):
     amount_inr: str
     frequency: str
     start_date: date
+    anchor_day: int | None = Field(default=None, ge=1, le=31)
     idempotency_key: str = Field(min_length=1, max_length=100)
 
 
@@ -158,6 +159,7 @@ def create_sip_endpoint(request: SIPRequest, db: DB, user_id: Identity, clock: T
             request.start_date,
             request.idempotency_key,
             clock,
+            request.anchor_day,
         )
     )
 
