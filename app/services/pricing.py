@@ -13,7 +13,9 @@ class PriceProvider:
     def get(self) -> Decimal:
         if self.unavailable:
             audit("price_provider_unavailable", error_code="PRICE_UNAVAILABLE")
-            raise DomainError("Simulated reference price is temporarily unavailable; no purchase was made", 503)
+            raise DomainError(
+                "Simulated reference price is temporarily unavailable; no purchase was made", 503
+            )
         if not self.price.is_finite() or self.price <= 0 or self.price.as_tuple().exponent < -2:
             raise DomainError("Invalid configured reference price", 503)
         return self.price

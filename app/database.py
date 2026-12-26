@@ -13,14 +13,21 @@ class Base(DeclarativeBase):
 def make_engine(url: str):
     if url.startswith("sqlite:///") and ":memory:" not in url:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30} if url.startswith("sqlite") else {})
+    engine = create_engine(
+        url,
+        connect_args={"check_same_thread": False, "timeout": 30}
+        if url.startswith("sqlite")
+        else {},
+    )
     if url.startswith("sqlite"):
+
         @event.listens_for(engine, "connect")
         def configure(dbapi_connection, _):
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute("PRAGMA busy_timeout=30000")
             cursor.close()
+
     return engine
 
 

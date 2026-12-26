@@ -16,7 +16,9 @@ def decimal_text(value: str) -> Decimal:
 def paise(value: str, minimum: Decimal, maximum: Decimal) -> int:
     amount = decimal_text(value)
     if amount < minimum or amount > maximum or amount.as_tuple().exponent < -2:
-        raise ValueError(f"Amount must be INR {minimum:.2f} to {maximum:.2f} with at most 2 decimals")
+        raise ValueError(
+            f"Amount must be INR {minimum:.2f} to {maximum:.2f} with at most 2 decimals"
+        )
     return int(amount * 100)
 
 
@@ -26,7 +28,9 @@ def settlement(amount_paise: int, price: Decimal) -> tuple[int, int]:
     price_paise = int(price * 100)
     if Decimal(price_paise) != price * 100:
         raise ValueError("Price must have at most two decimals")
-    units = int((Decimal(amount_paise * 10000) / price_paise).to_integral_value(rounding=ROUND_DOWN))
+    units = int(
+        (Decimal(amount_paise * 10000) / price_paise).to_integral_value(rounding=ROUND_DOWN)
+    )
     # Residual is exact in 1/10000 paise; it remains explicit in every receipt.
     return units, amount_paise * 10000 - units * price_paise
 

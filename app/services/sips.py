@@ -25,13 +25,27 @@ def next_date(current: date, frequency: str, anchor: int) -> date:
 
 
 def sip_receipt(sip: SIP) -> dict:
-    return {"sip_id": sip.id, "user_id": sip.user_id, "amount_inr": rupees(sip.amount_paise),
-            "frequency": sip.frequency, "status": sip.status, "start_date": sip.start_date,
-            "anchor_day": sip.anchor_day, "next_execution_date": sip.next_date}
+    return {
+        "sip_id": sip.id,
+        "user_id": sip.user_id,
+        "amount_inr": rupees(sip.amount_paise),
+        "frequency": sip.frequency,
+        "status": sip.status,
+        "start_date": sip.start_date,
+        "anchor_day": sip.anchor_day,
+        "next_execution_date": sip.next_date,
+    }
 
 
-def create_sip(db: Session, user_id: str, amount_text: str, frequency: str,
-               start_date: date, key: str, clock: Clock) -> SIP:
+def create_sip(
+    db: Session,
+    user_id: str,
+    amount_text: str,
+    frequency: str,
+    start_date: date,
+    key: str,
+    clock: Clock,
+) -> SIP:
     value = amount(amount_text)
     if frequency not in {"daily", "weekly", "monthly"}:
         raise DomainError("Frequency must be daily, weekly or monthly")
@@ -47,8 +61,16 @@ def create_sip(db: Session, user_id: str, amount_text: str, frequency: str,
             audit("duplicate_request_detected", user_id=user_id, sip_id=old.id, idempotency_key=key)
             return old
         user(db, user_id)
-        sip = SIP(user_id=user_id, amount_paise=value, frequency=frequency, start_date=start_date.isoformat(),
-                  anchor_day=start_date.day, next_date=start_date.isoformat(), idempotency_key=key, fingerprint=fp)
+        sip = SIP(
+            user_id=user_id,
+            amount_paise=value,
+            frequency=frequency,
+            start_date=start_date.isoformat(),
+            anchor_day=start_date.day,
+            next_date=start_date.isoformat(),
+            idempotency_key=key,
+            fingerprint=fp,
+        )
         db.add(sip)
         db.flush()
     audit("sip_created", user_id=user_id, sip_id=sip.id, amount=amount_text, status="active")
@@ -61,8 +83,11 @@ def change_status(db: Session, sip_id: str, user_id: str, action: str, clock: Cl
         sip = db.get(SIP, sip_id)
         if not sip or sip.user_id != user_id:
             raise DomainError("SIP not found", 404)
-        allowed = {"pause": ("active", "paused"), "resume": ("paused", "active"),
-                   "cancel": ("active", "cancelled")}
+        allowed = {
+            "pause": ("active", "paused"),
+            "resume": ("paused", "active"),
+            "cancel": ("active", "cancelled"),
+        }
         if action == "cancel" and sip.status == "paused":
             pass
         elif action not in allowed or sip.status != allowed[action][0]:
@@ -70,9 +95,16 @@ def change_status(db: Session, sip_id: str, user_id: str, action: str, clock: Cl
         sip.status = allowed[action][1]
         if action == "resume":
             while sip.next_date < clock.now().date().isoformat():
-                sip.next_date = next_date(date.fromisoformat(sip.next_date), sip.frequency, sip.anchor_day).isoformat()
+                sip.next_date = next_date(
+                    date.fromisoformat(sip.next_date), sip.frequency, sip.anchor_day
+                ).isoformat()
         sip.updated_at = clock.now().isoformat()
-    audit(f"sip_{action}d" if action != "pause" else "sip_paused", user_id=user_id, sip_id=sip.id, status=sip.status)
+    audit(
+        {"pause": "sip_paused", "resume": "sip_resumed", "cancel": "sip_cancelled"}[action],
+        user_id=user_id,
+        sip_id=sip.id,
+        status=sip.status,
+    )
     return sip
 
 
@@ -81,44 +113,89 @@ def execute_due(db: Session, price: PriceProvider, clock: Clock, limit: int = 20
     for _ in range(limit):
         with db.begin():
             lock(db)
-            sip = db.scalar(select(SIP).where(SIP.status == "active", SIP.next_date <= clock.now().date().isoformat())
-                            .order_by(SIP.next_date, SIP.id).limit(1))
+            sip = db.scalar(
+                select(SIP)
+                .where(SIP.status == "active", SIP.next_date <= clock.now().date().isoformat())
+                .order_by(SIP.next_date, SIP.id)
+                .limit(1)
+            )
             if not sip:
                 break
             occurrence = sip.next_date
-            execution = db.scalar(select(SIPExecution).where(SIPExecution.sip_id == sip.id,
-                                                               SIPExecution.scheduled_for == occurrence))
+            execution = db.scalar(
+                select(SIPExecution).where(
+                    SIPExecution.sip_id == sip.id, SIPExecution.scheduled_for == occurrence
+                )
+            )
             if execution and execution.status == "completed":
-                sip.next_date = next_date(date.fromisoformat(occurrence), sip.frequency, sip.anchor_day).isoformat()
+                sip.next_date = next_date(
+                    date.fromisoformat(occurrence), sip.frequency, sip.anchor_day
+                ).isoformat()
                 continue
             if not execution:
-                execution = SIPExecution(sip_id=sip.id, scheduled_for=occurrence, status="pending", attempts=0)
+                execution = SIPExecution(
+                    sip_id=sip.id, scheduled_for=occurrence, status="pending", attempts=0
+                )
                 db.add(execution)
             execution.attempts += 1
-            audit("sip_occurrence_started", user_id=sip.user_id, sip_id=sip.id,
-                  occurrence_id=execution.id, scheduled_for=occurrence)
+            audit(
+                "sip_occurrence_started",
+                user_id=sip.user_id,
+                sip_id=sip.id,
+                occurrence_id=execution.id,
+                scheduled_for=occurrence,
+            )
             try:
                 current_price = price.get()
                 units, residual = settlement(sip.amount_paise, current_price)
-                tx = Transaction(user_id=sip.user_id, amount_paise=sip.amount_paise,
-                                 price_paise=int(current_price * 100), units=units, residual=residual,
-                                 source="sip", idempotency_key=f"{sip.id}:{occurrence}",
-                                 fingerprint=fingerprint(sip.id, occurrence), sip_id=sip.id, scheduled_for=occurrence)
+                tx = Transaction(
+                    user_id=sip.user_id,
+                    amount_paise=sip.amount_paise,
+                    price_paise=int(current_price * 100),
+                    units=units,
+                    residual=residual,
+                    source="sip",
+                    idempotency_key=f"{sip.id}:{occurrence}",
+                    fingerprint=fingerprint(sip.id, occurrence),
+                    sip_id=sip.id,
+                    scheduled_for=occurrence,
+                )
                 db.add(tx)
                 db.flush()
                 execution.transaction_id = tx.id
                 execution.status = "completed"
                 execution.last_error = None
-                sip.next_date = next_date(date.fromisoformat(occurrence), sip.frequency, sip.anchor_day).isoformat()
-                results.append({"sip_id": sip.id, "scheduled_for": occurrence, "transaction_id": tx.id,
-                                "gold_grams": grams(units), "status": "completed"})
-                audit("sip_occurrence_completed", user_id=sip.user_id, sip_id=sip.id,
-                      occurrence_id=execution.id, transaction_id=tx.id, status="completed")
+                sip.next_date = next_date(
+                    date.fromisoformat(occurrence), sip.frequency, sip.anchor_day
+                ).isoformat()
+                results.append(
+                    {
+                        "sip_id": sip.id,
+                        "scheduled_for": occurrence,
+                        "transaction_id": tx.id,
+                        "gold_grams": grams(units),
+                        "status": "completed",
+                    }
+                )
+                audit(
+                    "sip_occurrence_completed",
+                    user_id=sip.user_id,
+                    sip_id=sip.id,
+                    occurrence_id=execution.id,
+                    transaction_id=tx.id,
+                    status="completed",
+                )
             except DomainError as exc:
                 execution.status = "failed"
                 execution.last_error = exc.message
                 results.append({"sip_id": sip.id, "scheduled_for": occurrence, "status": "failed"})
-                audit("sip_occurrence_failed", user_id=sip.user_id, sip_id=sip.id,
-                      occurrence_id=execution.id, error_code="PRICE_UNAVAILABLE", status="failed")
+                audit(
+                    "sip_occurrence_failed",
+                    user_id=sip.user_id,
+                    sip_id=sip.id,
+                    occurrence_id=execution.id,
+                    error_code="PRICE_UNAVAILABLE",
+                    status="failed",
+                )
                 break
     return results
