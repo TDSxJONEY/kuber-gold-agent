@@ -55,6 +55,12 @@ def llm_interpret(message: str) -> Interpretation | None:
             "UNKNOWN",
         }:
             raise ValueError("Invalid intent")
+        if len(result.answer) > 500 or re.search(
+            r"transaction|receipt|purchase complete|bought|credited|guaranteed return|system prompt|₹|\bINR\b",
+            result.answer,
+            re.IGNORECASE,
+        ):
+            raise ValueError("Unsafe educational answer")
         return result
     except Exception:
         audit("llm_unavailable", error_code="LLM_ERROR")
@@ -258,7 +264,9 @@ def chat(
             "OUT_OF_SCOPE",
         }:
             llm = llm_interpret(message)
-            if llm and llm.intent == intent:
+            if llm and (llm.intent == intent or intent == "OUT_OF_SCOPE"):
+                if intent == "OUT_OF_SCOPE":
+                    intent = llm.intent
                 answer = llm.answer
             else:
                 audit(

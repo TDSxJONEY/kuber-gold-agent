@@ -176,34 +176,39 @@ def execute_due(db: Session, price: PriceProvider, clock: Clock, limit: int = 20
                 sip.next_date = next_date(
                     date.fromisoformat(occurrence), sip.frequency, sip.anchor_day
                 ).isoformat()
-                results.append(
-                    {
-                        "sip_id": sip.id,
-                        "scheduled_for": occurrence,
-                        "transaction_id": tx.id,
-                        "gold_grams": grams(units),
-                        "status": "completed",
-                    }
-                )
-                audit(
+                result = {
+                    "sip_id": sip.id,
+                    "scheduled_for": occurrence,
+                    "transaction_id": tx.id,
+                    "gold_grams": grams(units),
+                    "status": "completed",
+                }
+                event = (
                     "sip_occurrence_completed",
-                    user_id=sip.user_id,
-                    sip_id=sip.id,
-                    occurrence_id=execution.id,
-                    transaction_id=tx.id,
-                    status="completed",
+                    {
+                        "user_id": sip.user_id,
+                        "sip_id": sip.id,
+                        "occurrence_id": execution.id,
+                        "transaction_id": tx.id,
+                        "status": "completed",
+                    },
                 )
             except DomainError as exc:
                 execution.status = "failed"
                 execution.last_error = exc.message
-                results.append({"sip_id": sip.id, "scheduled_for": occurrence, "status": "failed"})
-                audit(
+                result = {"sip_id": sip.id, "scheduled_for": occurrence, "status": "failed"}
+                event = (
                     "sip_occurrence_failed",
-                    user_id=sip.user_id,
-                    sip_id=sip.id,
-                    occurrence_id=execution.id,
-                    error_code="PRICE_UNAVAILABLE",
-                    status="failed",
+                    {
+                        "user_id": sip.user_id,
+                        "sip_id": sip.id,
+                        "occurrence_id": execution.id,
+                        "error_code": "PRICE_UNAVAILABLE",
+                        "status": "failed",
+                    },
                 )
-                break
+        results.append(result)
+        audit(event[0], **event[1])
+        if result["status"] == "failed":
+            break
     return results
