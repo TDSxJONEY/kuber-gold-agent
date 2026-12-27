@@ -67,17 +67,38 @@ def quote_receipt(q: Quote) -> dict:
 
 
 def create_quote(
-    db: Session, user_id: str, amount_text: str, price: PriceProvider, clock: Clock
+    db: Session,
+    user_id: str,
+    amount_text: str,
+    price: PriceProvider,
+    clock: Clock,
+    request_id: str | None = None,
 ) -> Quote:
     value = amount(amount_text)
-    current = price.get()
-    units, residual = settlement(value, current)
-    if units == 0:
-        raise DomainError("Amount is too small at the configured reference price")
     with db.begin():
+        lock(db)
+        if request_id:
+            old = db.scalar(
+                select(Quote).where(Quote.user_id == user_id, Quote.request_id == request_id)
+            )
+            if old:
+                if old.amount_paise != value:
+                    raise DomainError("Request ID was already used for a different quote", 409)
+                audit(
+                    "duplicate_request_detected",
+                    user_id=user_id,
+                    request_id=request_id,
+                    quote_id=old.id,
+                )
+                return old
+        current = price.get()
+        units, residual = settlement(value, current)
+        if units == 0:
+            raise DomainError("Amount is too small at the configured reference price")
         user(db, user_id)
         q = Quote(
             user_id=user_id,
+            request_id=request_id,
             amount_paise=value,
             price_paise=int(current * 100),
             units=units,
@@ -85,7 +106,14 @@ def create_quote(
             expires_at=(clock.now() + timedelta(minutes=5)).isoformat(),
         )
         db.add(q)
-    audit("quote_created", user_id=user_id, quote_id=q.id, amount=amount_text, price=str(current))
+    audit(
+        "quote_created",
+        user_id=user_id,
+        request_id=request_id,
+        quote_id=q.id,
+        amount=amount_text,
+        price=str(current),
+    )
     return q
 
 

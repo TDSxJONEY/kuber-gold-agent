@@ -36,6 +36,10 @@ def test_quote_confirmation_and_expiry(env):
         "/api/v1/chat", json={"message": "Buy gold worth 500", "request_id": "chat1"}
     ).json()
     assert q["requires_confirmation"] and q["action"]["status"] == "pending"
+    replay = client.post(
+        "/api/v1/chat", json={"message": "Buy gold worth 500", "request_id": "chat1"}
+    ).json()
+    assert replay["action"]["quote_id"] == q["action"]["quote_id"]
     assert client.get("/api/v1/users/alice/ledger").json() == []
     confirmed = client.post(
         "/api/v1/chat", json={"message": "Confirm", "request_id": "chat2"}

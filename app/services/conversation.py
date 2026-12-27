@@ -131,9 +131,16 @@ def chat(
     confirmation = False
     try:
         if intent == "PURCHASE_GOLD":
-            q = create_quote(db, user_id, raw_amount, price, clock)
-            action, confirmation = quote_receipt(q), True
-            answer = f"Confirm simulated purchase of INR {action['amount_inr']} for {action['gold_grams']} g? Quote expires in five minutes."
+            q = create_quote(db, user_id, raw_amount, price, clock, request_id)
+            action, confirmation = (
+                quote_receipt(q),
+                q.status == "pending" and q.expires_at > clock.now().isoformat(),
+            )
+            answer = (
+                f"Confirm simulated purchase of INR {action['amount_inr']} for {action['gold_grams']} g? Quote expires in five minutes."
+                if confirmation
+                else "This quote is no longer confirmable. Use a new request ID for a new quote."
+            )
         elif intent == "GOLD_QUOTE":
             value = amount(raw_amount)
             from app.core.money import settlement

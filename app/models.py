@@ -35,6 +35,7 @@ class Quote(Base):
     __tablename__ = "quotes"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    request_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     amount_paise: Mapped[int] = mapped_column(Integer)
     price_paise: Mapped[int] = mapped_column(Integer)
     units: Mapped[int] = mapped_column(Integer)
@@ -42,7 +43,10 @@ class Quote(Base):
     status: Mapped[str] = mapped_column(String(20), default="pending")
     expires_at: Mapped[str] = mapped_column(String(40))
     created_at: Mapped[str] = mapped_column(String(40), default=now)
-    __table_args__ = (CheckConstraint("amount_paise > 0"),)
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0"),
+        UniqueConstraint("user_id", "request_id"),
+    )
 
 
 class Transaction(Base):

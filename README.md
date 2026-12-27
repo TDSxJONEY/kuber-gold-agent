@@ -75,7 +75,7 @@ sequenceDiagram
     API-->>User: Persisted receipt
 ```
 
-A changed reference price requires a new quote. An expired or foreign quote cannot execute. Repeating a confirmation with the same request ID retrieves the previous receipt. The caller supplies `X-User-ID` on all user routes; it is a **demo identity**, not authentication. Users cannot read records under a different header identity through the API, but deployment requires real authentication before handling real accounts.
+A changed reference price requires a new quote. An expired or foreign quote cannot execute. Repeating a quote request with the same request ID returns the same quote; repeating a confirmation with the same request ID retrieves the previous receipt. The caller supplies `X-User-ID` on all user routes; it is a **demo identity**, not authentication. Users cannot read records under a different header identity through the API, but deployment requires real authentication before handling real accounts.
 
 ## SIP lifecycle
 
@@ -93,9 +93,9 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-    Start[Worker or test clock] --> Due[Find due active SIP]
-    Due --> Lock[BEGIN IMMEDIATE]
-    Lock --> Occurrence[Create or retry durable occurrence]
+    Start[Worker or test clock] --> Lock[BEGIN IMMEDIATE]
+    Lock --> Due[Find due active SIP]
+    Due --> Occurrence[Create or retry durable occurrence]
     Occurrence --> Price[Request simulated price]
     Price -->|available| Commit[Insert transaction, complete occurrence, advance schedule in one commit]
     Price -->|unavailable| Failed[Mark occurrence failed; retain next date for retry]
