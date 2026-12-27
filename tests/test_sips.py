@@ -39,6 +39,7 @@ def test_three_occurrences_failure_recovery_and_states(env):
             assert len(execute_due(db, price, clock)) == 1
         with factory() as db:
             assert execute_due(db, price, clock) == []
+    assert client.post("/api/v1/sips", json=body).json()["sip_id"] == sip_id
     assert len(client.get("/api/v1/users/alice/ledger").json()) == 3
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(SIPExecution)) == 3

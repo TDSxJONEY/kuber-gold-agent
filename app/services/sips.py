@@ -50,8 +50,6 @@ def create_sip(
     value = amount(amount_text)
     if frequency not in {"daily", "weekly", "monthly"}:
         raise DomainError("Frequency must be daily, weekly or monthly")
-    if start_date < clock.business_date():
-        raise DomainError("Start date cannot be in the past")
     if anchor_day is None:
         anchor_day = start_date.day
     if anchor_day < 1 or anchor_day > 31:
@@ -65,6 +63,8 @@ def create_sip(
                 raise DomainError("Idempotency key was already used for a different SIP", 409)
             audit("duplicate_request_detected", user_id=user_id, sip_id=old.id, idempotency_key=key)
             return old
+        if start_date < clock.business_date():
+            raise DomainError("Start date cannot be in the past")
         user(db, user_id)
         sip = SIP(
             user_id=user_id,

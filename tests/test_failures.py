@@ -82,3 +82,12 @@ def test_chat_variants_and_no_side_effects(env):
         assert result.status_code == 200
         assert result.json()["intent"] == intent
     assert client.get("/api/v1/users/alice/ledger").json() == []
+
+
+def test_chat_log_redacts_secret(env, caplog):
+    client, _, _, _ = env
+    client.post(
+        "/api/v1/chat", json={"message": "gold api_key=very-private-value", "request_id": "redact"}
+    )
+    assert "very-private-value" not in caplog.text
+    assert "[REDACTED]" in caplog.text

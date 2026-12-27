@@ -119,11 +119,26 @@ def conversation(request: ChatRequest, db: DB, user_id: Identity, price: Price, 
 def purchase_endpoint(
     request: PurchaseRequest, db: DB, user_id: Identity, price: Price, clock: Time
 ):
-    return receipt(
-        purchase(
-            db, user_id, request.amount_inr, request.idempotency_key, price, clock, request.quote_id
+    try:
+        return receipt(
+            purchase(
+                db,
+                user_id,
+                request.amount_inr,
+                request.idempotency_key,
+                price,
+                clock,
+                request.quote_id,
+            )
         )
-    )
+    except DomainError as exc:
+        audit(
+            "purchase_rejected",
+            user_id=user_id,
+            idempotency_key=request.idempotency_key,
+            error_code=str(exc.status),
+        )
+        raise
 
 
 @app.get("/api/v1/purchases/{transaction_id}")

@@ -116,11 +116,14 @@ def classify(message: str) -> tuple[str, str | None]:
 def chat(
     db: Session, user_id: str, message: str, request_id: str, price: PriceProvider, clock: Clock
 ) -> dict:
+    context = re.sub(
+        r"(?i)(api[_ -]?key|password|secret|token)\s*[:=]\s*\S+", r"\1=[REDACTED]", message[:100]
+    )
     audit(
         "conversation_received",
         user_id=user_id,
         request_id=request_id,
-        context=message[:100] if "prompt" not in message.casefold() else "[redacted]",
+        context=context if "prompt" not in message.casefold() else "[redacted]",
     )
     intent, raw_amount = classify(message)
     audit("intent_classified", user_id=user_id, request_id=request_id, intent=intent)
