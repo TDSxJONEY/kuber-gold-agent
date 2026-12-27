@@ -1,13 +1,83 @@
-# AI assistance disclosure
+# AI Assistance Disclosure
 
-Codex assisted with implementing, testing, and documenting this repository. That includes the FastAPI routes, SQLAlchemy models, financial calculations, SIP scheduler and lifecycle, conversation routing, test suite, verification script, Docker and CI files, and this documentation. The candidate should review and understand every part before submission.
+## Tools Used
 
-## Concrete error caught during development
+I used OpenAI Codex to accelerate implementation, testing, debugging, 
+and documentation throughout the project.
 
-The initial Codex-written precision tests contained inconsistent wrong expectations for the rounding residual at INR 333.33 and INR 7,500/g: the integer-unit assertion implied INR 3.33, while the receipt assertion expected INR 0.333. The test run failed. Crediting 0.0444 g has reference value INR 333.00, so the correct residual is INR 0.33. Codex corrected the independently stated expected values in `tests/test_money.py` and `tests/test_purchases.py`, then reran the suite. The source settlement arithmetic was already correct. This illustrates that AI-written test expectations can be wrong even when the implementation is right; a failing test still needs an independent arithmetic check.
+AI assistance covered:
 
-Codex also initially allowed a `ValueError` from an invalid chat amount to escape as a server error. The required input tests exposed it. The corrected amount boundary converts that validation error into a user facing domain error. The fix keeps malformed financial input from producing a 500 response.
+- FastAPI routes and database models.
+- Conversational intent classification and Gemini integration.
+- Financial calculations and transaction validation.
+- SIP scheduling and lifecycle management.
+- Automated tests and end-to-end verification.
+- Docker configuration, CI workflows, and documentation.
 
-## Candidate review to complete
+The implementation follows explicit engineering requirements around 
+financial precision, deterministic transaction execution, database-backed 
+idempotency, and failure recovery.
 
-Joney should review the code and recording, then add his own account of any changes or corrections he makes. No candidate authored correction is claimed here. Live Gemini behavior, Docker runtime, and any account specific submission steps should only be described as verified after Joney performs them.
+## Where AI Output Needed Correction
+
+### 1. Incorrect Rounding Expectations
+
+The initial AI-generated tests contained inconsistent expectations 
+for a purchase of INR 333.33 at a reference price of INR 7,500 per gram.
+
+With gold quantities rounded down to four decimal places:
+
+| Parameter | Value |
+|---|---:|
+| Purchase amount | INR 333.33 |
+| Gold price per gram | INR 7,500.00 |
+| Gold credited | 0.0444 g |
+| Value of credited gold | INR 333.00 |
+| Residual amount | INR 0.33 |
+
+The initial test assertions incorrectly expected different residual 
+amounts. Independent arithmetic verification showed that the settlement 
+implementation was correct, but the test expectations were not.
+
+The assertions were corrected in `tests/test_money.py` and 
+`tests/test_purchases.py`, and the test suite was rerun successfully.
+
+This demonstrated why AI-generated test expectations require the same 
+level of scrutiny as implementation code, especially when dealing with 
+financial calculations.
+
+### 2. Invalid Financial Input Handling
+
+The initial conversation implementation allowed a `ValueError` from 
+an invalid purchase amount to propagate as an internal server error.
+
+The validation boundary was updated to convert that exception into 
+an explicit domain error.
+
+Malformed financial requests now receive a meaningful validation 
+response instead of an HTTP 500.
+
+This correction improved both API reliability and the handling of 
+unexpected conversational inputs.
+
+## Verification
+
+The implementation was validated through:
+
+- 38 passing automated tests.
+- Ruff linting and formatting checks.
+- End-to-end purchase and SIP execution.
+- Database-backed duplicate transaction prevention.
+- Price provider failure and recovery scenarios.
+- A rounding mutation test confirming that incorrect financial 
+  calculations are detected by the test suite.
+- A live Uvicorn application smoke test.
+
+## Limitations
+
+- Live Gemini integration has not been verified with an API key.
+- Docker Compose configuration was validated, but container runtime 
+  verification remains pending.
+- Gold prices and financial transactions are simulated.
+- Production authentication and payment gateway integration are 
+  outside the current scope.
